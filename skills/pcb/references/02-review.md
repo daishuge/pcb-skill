@@ -27,6 +27,18 @@ And the reviewer opened its report with exactly that:
 > Read-only, ONE pass, 2026-09-07. Nothing was modified: no document, library, footprint, rule set
 > or file outside my own working directory.
 
+Write into the brief how a finding qualifies as a **pre-order blocker**. It must pass both tests:
+
+1. **provable now** — the evidence can be gathered under current conditions, without the board in
+   hand, a supplier's answer, or the user's later participation;
+2. **ships a failure** — not fixing it makes the order fail or mislead, rather than merely "more
+   complete".
+
+A finding that passes only the second test is an **arrival test**: write it into the bring-up
+runbook (`07-bringup.md` §6) and let the order go. Without this rule a reviewer can raise a blocker
+whose evidence only exists *after* delivery — it can never close, and the loop produces candidates
+instead of a release.
+
 ### 2. Read-only means read-only
 
 The reviewer exports its own copy and works on that. If it edits the live document, its findings and
@@ -103,6 +115,11 @@ these without a measurement."** Real examples:
 This is not hedging. It is the difference between a finding and a guess, and mixing the two is how a
 fix pass wastes a day chasing something nobody measured.
 
+**When a root cause depends on what a person physically did** — whether a foam pad was fitted, which
+way a cable went in, whether a step in the assembly guide was followed — ask them one yes/no question.
+The guide says what *should* have happened; it is not evidence of what did. One enclosure review
+blamed a gap on a foam pad that had never been fitted.
+
 ### 7. Record what you checked and found *correct*
 
 > Stated explicitly because an adversarial review that only lists faults hides what was verified.
@@ -119,6 +136,29 @@ not re-audit these"* and listed eleven items with their evidence.
 
 Then say what order to fix in and why: *"F1 is the cheapest and the most expensive to get wrong.
 F4 changes what the Gerber contains, so it has to be settled before the package is generated."*
+
+### 9. Go deep before you ask; deliver one final change list
+
+Before turning a first review round into questions for the user, check its **coverage**: every pin
+against its datasheet, every footprint against its drawing, decoupling measured per supply pin,
+power copper, mechanical fit. If any of those was not done, run a second round first. On a later
+6-layer board the first round (three reviewers) produced four questions for the user; the user
+refused them and asked for a deeper pass, and the second round (eight reviewers) found twice as many
+problems — decoupling placement across the whole board, a 3.3 V trunk, a slot below the fab minimum,
+missing polarity marks — any of which would have outlived a decision made on round one.
+
+Then hand over **one** list. Each item: designator, current state, change, basis, acceptance gate.
+Where a call is needed, make it, mark it *decided for you*, and let the user strike it out; ask only
+whether the list as a whole is approved.
+
+### 10. After the fixes, review again — fixes create defects
+
+A fix pass that turns everything green still needs one more read-only pass, with three separate
+questions: does the fix actually close the failure end to end (or only change a label); does the
+same defect class exist at an instance nobody claimed (a fix that covered four of five identical
+sites); and did the fix break a rule the project already wrote down. Tell that reviewer explicitly that
+"nothing real found" is an acceptable answer — otherwise it will manufacture findings to look
+diligent.
 
 ---
 
@@ -339,7 +379,68 @@ The Gerber verification pass reported eleven violations on its first run and eve
 bug (§2b, §2c). It kept both wrong versions of the script on disk **deliberately, so the mistakes
 stay visible**, and wrote the two root causes into its report as toolchain facts.
 
-Do the same. A verification tool that has never been wrong has never been tested.
+Do the same. A verification tool that has never been wrong has never been tested. Two cheap ways to
+make one fail on purpose: **seed a known defect on every layer class** (outer, inner signal, plane —
+a verifier that silently skipped the planes hid nine real shorts), and **run it on the previous
+known-good board** first — if it flags a hundred faults there, the checker is what is broken.
+
+---
+
+## Meta-lesson 8 — routed, DRC-clean and still not buildable
+
+A later 6-layer board was auto-placed, auto-routed and DRC-clean, passed an offline verifier, and was
+then found unfit to order by two rounds of copper review that read the Gerbers:
+
+- decoupling capacitors **15–43 mm** from the ICs they serve, on five ICs;
+- the whole 3.3 V rail on one **0.16 mm inner-layer trace** (≈ 0.2 Ω to the MCU);
+- a buck converter's output capacitors 17–21 mm from its inductor, and its feedback trace running
+  39 mm alongside a charger's switch node;
+- all three **fiducials unusable** — bare copper or vias inside the mask window, one window merged
+  with a connector pin's;
+- a connector notch with zero clearance at its inner corner and a plated slot narrower than the fab
+  minimum;
+- hand-solder battery pads with no `+`/`−` marking.
+
+None of these is a DRC rule. The class: **placement and power quality are invisible to connectivity
+and clearance checks**. Make them explicit post-route gates:
+
+- **decoupling distance per supply pin, measured along the copper path**, not in a straight line and
+  not centre to centre (straight-line distance missed about half of the bad ones; centre-to-centre
+  overstates by 30–70 % for small parts);
+- every DC-DC: input loop, output capacitor at the inductor and the ground pin, feedback sensed after
+  the output capacitor and kept off the switch node;
+- DC resistance of each rail from source to load, over every parallel path (max-flow / min-cut on
+  the copper graph names the bottleneck), with via barrels counted;
+- every fiducial: no copper, no via, no neighbouring opening inside its mask window;
+- slots and notches against the fab's minimum width and corner rules;
+- polarity and pin-1 marks on every hand-soldered pad, checked net by net against the silk.
+
+---
+
+## An automated first pass: `pcb-lint`
+
+The MCP fork recommended in `setup/easyeda-mcp.md` ships a `pcb-lint` skill (`skills/pcb-lint/` in
+that repository): 26 hygiene checks run through the same MCP tools, with a Python reference
+implementation and tests. Use it as a cheap first pass before the human-style review, never as a
+sign-off. What it catches that this workflow otherwise leaves to reviewers:
+
+| check | catches |
+|---|---|
+| regulator output vs downstream abs-max | a feedback divider computed from the actual resistor values, compared with every IC on the rail — a real board shipped 4.43 V into a 3.6 V-max MCU |
+| USB-C CC pull-downs | each CC pin needs its own 4.7–5.6 kΩ to GND; one shared resistor fails with e-marked cables, none means a C-to-C charger supplies nothing |
+| MCU strapping pins | per-variant boot-strap tables: wrong-direction pulls, hard ties, another IC driving a strap without a series resistor |
+| first-flash power path | a programming header that cannot power the MCU, or signals too close to its input-high threshold |
+| decoupling distance | pad-to-pin, by capacitor role |
+| mask dam on fine pitch | `gap − both expansions < 0.10 mm` — the fab removes the dam silently |
+| copper to board edge, antenna keep-out, annular ring, via aspect ratio | the routine fab rules |
+
+Three of its own lessons are worth carrying even without it: **read the datasheet before flagging an
+IC** (many bypass capacitors are "recommended", not "required"); **every skipped check emits a
+finding** rather than passing silently; and **build test fixtures from the real part's pinout** — a
+fake fixture once let a check pass its tests while missing the exact bug it was written for.
+
+Note the tool prefix: it expects the server registered as `easyeda`, while `setup/easyeda-mcp.md`
+registers `easyeda-agent`. Tell the agent which prefix is live, or register the name it expects.
 
 ---
 
@@ -348,6 +449,9 @@ Do the same. A verification tool that has never been wrong has never been tested
 ```
 [ ] scope: exactly what to review, and what to read only far enough not to duplicate
 [ ] termination criterion, written before the review starts
+[ ] blocker rule: provable now AND ships a failure; everything else is an arrival test
+[ ] post-route: decoupling by copper path, DC-DC loops, rail resistance, fiducials, slots, polarity
+[ ] "nothing real found" is an acceptable answer — say so in the brief
 [ ] read-only; work only inside <dir>; export your own copy
 [ ] self-check: reproduce these known numbers on your own code path first
 [ ] output: ranked findings (id / severity / measurement / failure scenario / cheapest fix)

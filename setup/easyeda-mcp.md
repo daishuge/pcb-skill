@@ -106,6 +106,29 @@ consequences, both of which have cost real hours:
 
 The only honest confirmation is a live version readback — Step 4.
 
+**Upgrading an installed extension is worse than that** (measured on EasyEDA Pro 3.2.166, Windows,
+extensions 1.7.x):
+
+- An import of a *newer* version **over** an installed one was silently ignored four times in a row:
+  no toast, the old version still listed, the bridge reconnecting as the old version.
+- Only the **first** import in an EasyEDA session takes effect; a second import in the same session
+  does nothing, silently.
+- Every successful import leaves the extension **disabled**, behind a security notice.
+
+The sequence that worked:
+
+1. In the Extension Manager, **uninstall** the old version. The confirm dialog may stay on screen and
+   look unresponsive; the uninstall still takes effect after a restart.
+2. Quit EasyEDA completely.
+3. Restart the daemon (`bridge_restart`) so it runs the new build.
+4. Relaunch EasyEDA and make **importing the new `.eext` the first thing you do**.
+5. Enable the extension; check *Allow interactive with external* is on and *Auto-update* off.
+6. Read the version back (Step 4). If your build has an `extension_runtime_info` tool, compare its
+   build tag with the package — a version label alone has been wrong before.
+
+Dialogs in this window ignored synthetic background clicks that reported success; if you drive the
+GUI with automation, use real input and verify each step.
+
 ---
 
 ## Step 3 — register the MCP server
@@ -203,6 +226,17 @@ If a tool times out at ~45 s, the extension has most likely dropped its WebSocke
 editor hanging. Check `server_info` for `extensionConnected: false` and wait; it reconnects on its
 own. Restarting the bridge at this point just adds a variable.
 
+**Do not minimise the EasyEDA window.** Minimising suspends its renderer and drops the WebSocket —
+the same symptom. Restore it (on Windows without activating it, `SW_SHOWNOACTIVATE`) and it
+reconnects by itself.
+
+### Opening local projects, and instance ids
+
+On some Windows builds `project_open` and `editor_open_document` fail for **local** projects
+("Failed to open EasyEDA project"). Open the project from the start page's recent list, or launch the
+EasyEDA executable with the project file as its argument. Either way the **instance id changes** on
+every restart: call `list_instances` again and pass `instance_id` whenever two windows exist.
+
 ---
 
 ## HALF_OFFLINE vs online, and what it costs you
@@ -297,6 +331,17 @@ designator allocation. `examples/add-fpga-config-resistors.ts` is a working scri
 
 The library's schemas are the same ones that validate your uploads, so a document the writer
 produces is a document the bridge will accept.
+
+---
+
+## Optional — the `pcb-lint` skill in the same fork
+
+The fork also ships `skills/pcb-lint/`: a Claude Code skill that runs 26 schematic and PCB hygiene
+checks through these MCP tools and writes a scored report. Install it by copying that folder into
+your skills directory. It expects the server registered as **`easyeda`** (tool prefix
+`mcp__easyeda__*`); if you registered `easyeda-agent` as above, tell the agent which prefix is live or
+register the server under both names. What it is good for, and where it stops, is in the skill's
+`references/02-review.md`.
 
 ---
 

@@ -85,6 +85,30 @@ On a device whose front face is entirely covered by a panel and whose back carri
 strictly better: cheaper (¥0 vs a part plus 3.5 mm of a 5.5 mm gap), does not consume a key position,
 and works with the case open — which is the only state in which you would ever need it.
 
+### Auto-download circuits have single points of failure
+
+Many boards flash through a USB-serial bridge whose DTR/RTS lines drive reset and the boot strap
+through transistors — and sometimes through a buffer or level shifter in the UART path. Two copies
+of one later board came back from assembly: one flashed first time, the other's MCU never sent a
+byte, with rails and reset measured good. The suspect was a buffer between the bridge and the MCU,
+and the only way forward was to wire around it from the test pads with a second adapter.
+
+- **Put the fallback test pads on the MCU side of any buffer** — TX, RX, boot strap, reset, GND,
+  3V3 — so a dead buffer or bridge can be bypassed with three wires and an adapter.
+- **Pad every strap the auto circuit drives, not just the main one.** On one board the auto circuit
+  also pulled a second strap low during download; the manual fallback had no pad for it, so manual
+  download mode was never guaranteed.
+- With two boards of one design, a failure on one and not the other is an assembly fault; decide
+  early whether that board is worth debugging.
+
+### Straps that select a voltage
+
+A strap that selects **flash voltage** is a brick risk, not a boot-mode nuisance: on the classic
+ESP32, GPIO12 high at reset selects 1.8 V flash, and a 3.3 V flash then fails. One board's review
+found that pin could sit near 1.6 V while EN rose. For a fixed 3.3 V flash the robust answer is to
+burn the flash-voltage eFuse on first bring-up (`espefuse.py set_flash_voltage 3.3V`) and write that
+step into the runbook — it is a one-way door, so it goes in step 0, not in a footnote.
+
 ### External pulls on strapping pins
 
 A strapping pin that relies only on the die's weak internal pull-up, on a long trace, next to an
@@ -276,6 +300,23 @@ Six more from the same list that generalise cleanly:
   down: continuity checks for whether a module bonds two grounds internally, and whether a switch's
   metal shell is common with a contact.
 
+Four more from later boards:
+
+- **Charge current is the minimum of every limit in the path** — the cell's rated charge current,
+  the connector, the copper, the charger's thermal limit. A review once recommended 1.0–1.4 A from the
+  trace's capacity alone; the cell's seller rated it at 0.5 C = 900 mA, so the setting became 720 mA.
+  And when the cell changes, recompute it — a smaller cell later made the power-on default the only
+  safe setting.
+- **Compute the charge temperature window from the thermistor network you actually fitted.** The
+  datasheet example values on one board started derating at 29 °C and stopped charging at 40 °C — a
+  pocket device that refuses to charge on a warm day. Two resistor values fixed it.
+- **Trace what losing USB does to always-on chips.** On one board unplugging USB reset the I/O
+  expander, dropping backlight, audio and card power with it; the fix was to leave one capacitor
+  unfitted. Walk every power-source transition (plug, unplug, cell sag) through every reset and
+  enable pin.
+- **Size detect pull-ups by leakage.** A 10 kΩ headphone-detect pull-up leaked 0.3 mA continuously
+  through the jack's switch; 330 kΩ did the same job.
+
 Finally, record what you checked and found **correct**, with the evidence — the reference audit's
 "do not re-audit these" list ran to eleven items including the full mandatory-pin sweep of six ICs,
 the power-up ordering, the off-state current budget and the load-share bias in both states. That list
@@ -379,6 +420,11 @@ as bugs.
   let the control pin sit low for more than 160 µs inside the first millisecond after enable, or the
   part enters a one-wire dimming mode; more than 2.5 ms low shuts it down entirely. Threshold the
   USB-present sense well above a volt, because a Schottky's reverse leakage floats that node.
+- **The firmware's pin table comes from the board, not from a README.** Read it from the PCB
+  document's own pad-to-net records (or the frozen netlist) — on one project a "locked" GPIO map in
+  the README described an earlier revision and was wrong on every pin. If the project holds several
+  PCB copies, diff their pad nets before trusting any. And the fab does not pre-flash: the module
+  arrives erased.
 - **Bring-up measurements that are not banked results.** Real battery runtime (the capacity estimate
   had 4 % margin), and RF range with a metal pouch 10.5 mm from the antenna region — with a named
   fallback (a shorter cell at −25 % capacity) if the measurement disappoints.

@@ -4,9 +4,10 @@ Read this before the first write. Every entry was paid for with hours of a sessi
 one of them is a case where **the tool reported success and the design was wrong**.
 
 Versions where these were measured: EasyEDA Pro 3.2.186, extension 1.5.13, macOS, standalone
-(`HALF_OFFLINE`) deployment, driven through the `easyeda-agent` MCP bridge. Behaviour may differ on
-other builds — but the *class* of failure will not, so keep the guards even if a specific symptom is
-gone.
+(`HALF_OFFLINE`) deployment, driven through the `easyeda-agent` MCP bridge. The entries marked
+**(later boards)** were measured afterwards on EasyEDA Pro 3.2.166–3.2.184 on Windows with fork
+extensions 1.5.19–1.7.2, on 2-, 4- and 6-layer boards. Behaviour may differ on other builds — but the
+*class* of failure will not, so keep the guards even if a specific symptom is gone.
 
 ---
 
@@ -51,7 +52,49 @@ flags made all 109 nets resolve and all 258 assertions pass. And regardless: **n
 schematic that has only been eyeballed or only DRC'd — assert against the exported netlist.**
 
 **Related:** `sch_create_net_flag` **negates the requested rotation** — ask for 270 to get 90. Net
-ports hide this because 0 is its own negation. Verify by reading the bounding box back.
+ports hide this because 0 is its own negation. Verify by reading the bounding box back. On one later
+build the same call **timed out at 45 s and created nothing**; if that happens, place the flag by
+editing the page source and loading it (T14), not by retrying.
+
+### T1b — a name on a wire is a label, not a connection (later boards)
+
+The `net` argument of `sch_create_wire`, and a net name shown on a wire, only *annotate* copper that
+is already joined. Two wire islands that share a name but no drawn wire are joined by name alone —
+unreadable (the reader must hunt the page for twins) and fragile: a re-layout that drops one name
+splits the net, and **two islands with neither a wire nor a shared name still pass DRC**.
+
+**Guard.**
+
+- Draw every wire to a real node: a pin, or an existing wire **vertex**. EasyEDA merges collinear
+  midpoints, so a branch started mid-segment is unreliable.
+- Use a proper terminator symbol only where distance genuinely makes a wire impractical (a flag,
+  not a port, on a large page — T1). A name displayed
+  on a wire that is already physically connected is fine; the defect is a segment whose *only* link
+  to the rest of its net is the name. Count those islands; the target is 0.
+- Measure a module symbol's body with `sch_get_primitive_bbox` before placing around it. A module
+  body can extend far beyond its outermost pin (85 units on one ESP32 module symbol); placing by pin
+  position parks parts inside the body.
+- **A re-layout or "beautify" pass needs more than a netlist diff.** A part marked *not in PCB* (an
+  off-board thermistor, say) is absent from the netlist, so deleting its wires leaves the netlist
+  identical. Diff the DRC warning count *and text* before and after, and check separately that every
+  off-board part's pins still touch a wire. That is how a lost thermistor connection was caught.
+
+### T1c — creating and modifying schematic parts (later boards)
+
+- `sch_create_component` can leave the designator as `C?` and `uniqueId` **empty**; the netlist engine
+  silently ignores a part with an empty `uniqueId` (on an empty page a generated `gge1` collided with
+  an existing part). Read both back and confirm the part appears in `sch_get_connectivity`.
+- A create at `rotation: 270` was stored at 90, and a designator-only modify changed a part's
+  rotation. Read placement back after every create and modify.
+- `sch_modify_component` works on parts only, not on net flags or ports: move those by deleting and
+  recreating, or through the source.
+- `sch_swap_supplier_part` swaps supplier metadata only — a 22 Ω → 0 Ω swap kept the old value in the
+  BOM. To change the device, delete and recreate.
+- After deleting a part its wire stubs stay behind, and the SDK auto-merges wire groups: one new line
+  crossing an old ground anchor merged VDD into GND while strict DRC stayed clean. After any delete or
+  re-wire, compare pins-per-net with a predicted count (every GND pin, every rail).
+- Do not name a throwaway script after a standard-library module (`bisect.py`): another script
+  imported it by accident and re-ran it against the live document.
 
 ### T2 — `sch_run_drc` is asynchronous with respect to its own return value
 
@@ -63,8 +106,14 @@ then "20 warnings", then "4".
 **Guard.** Re-run until the same `(errors, warnings)` pair repeats N times in a row before believing
 it. Reading it once is how a schematic gets declared clean when it is not.
 
-**Two more DRC facts on this build:**
+**More DRC facts:**
 
+- `sch_run_drc` returns **counts only**. The warning text lives in the GUI's DRC panel, and an
+  API-triggered run does not necessarily refresh that panel. To compare warnings before and after a
+  change, read the panel text, not just the numbers. (later boards)
+- `pcb_run_drc` needs the PCB to be the **active** document. Called with a `fields` projection it can
+  return `[{}]` or `[]` indistinguishably from "clean": run it once without `fields` and read the
+  real tree. Error positions are in **0.01 inch** (`{x: 256.8}` = 2568 mil). (later boards)
 - **DRC is project-wide, not per page.** The only honest claim is "zero errors project-wide". An
   empty PCB document in the same project contributes a constant couple of warnings to every
   schematic DRC run — attribute constants by ablation (build a page with one resistor and measure
@@ -186,11 +235,17 @@ own ground shell slot is an error.
 **Guard.** Model drilled features separately from copper, inflate them by the outline rule, and
 attribute violations by individual land (see T7).
 
-### T12 — `connectMode: 0` is DIRECT
+### T12 — do not read pad-to-pour connection style from `connectMode`
 
-Whatever the serialised text says (`connType: "DIVERGENCE"`), `connectMode: 0` in the plane/copper
-zone rules means direct connection. Established twice, across two project iterations. No rule change
-is needed to get pads to bond to pours.
+The reference project concluded twice that `connectMode: 0` meant direct connection whatever the
+serialised `connType: "DIVERGENCE"` said. **A later board measured the opposite on its Gerber:**
+`connectMode: 0` produced **102 thermal-spoked pads and 0 solid**, 21 pads hanging on a single
+0.254 mm spoke, and a QFN thermal pad touching no pour at all — while the pour reported
+`emptyCount: 0`.
+
+**Guard.** The rule field is not evidence in either direction. Measure the printed copper per pad on
+the exported Gerber (spokes vs solid, spoke count, spoke width) and decide deliberately: solid joints
+on big pads are harder to hand-solder, spokes on a thermal pad may not connect at all.
 
 ---
 
@@ -211,6 +266,11 @@ Measured, four ways, each verified against the **raw PCB source** rather than th
 | a detached staging PCB created for the test | the call ran > 45 s and timed out; the staging PCB was still empty |
 
 A previous iteration recorded the same behaviour across seven variants.
+
+**Later boards found why, on Windows:** the call returns `true` *before anything changes* because it
+only opens the native "确认导入信息" (confirm import) dialog, which needs a human or a GUI-automation
+click on "应用修改" (apply changes). Read the listed actions before applying, then save, reopen the PCB
+and re-read the pads. A pending import is lost on restart.
 
 **Guard.** Do not fight it. **Build the PCB by writing source directly.** And prove what the gate
 existed to prove by another route: the reference project verified that **all 29 distinct footprints
@@ -233,6 +293,29 @@ the corruption got worse with each successive push in the same editor session.
 **Guard.** **Blank the page first** — push a minimal empty document — then push the real one. Then
 read the document back and compare record counts *and* the full designator set. Wrap this into one
 "push and verify" helper and make it the only sanctioned way to push a page.
+
+**Later boards confirmed the mechanism and added the rest of the class:**
+
+- The damage is to the **tail** of the record stream, and only when the target page already holds
+  many primitives — so it hides until a page is nearly finished. The same input bytes gave different
+  counts on each run; DRC numbers that change over identical bytes are a corruption signal, not data.
+- Re-pushing a regenerated page over **its own earlier, populated self** lost 5 and 7 wire records.
+  Push the `DOCHEAD` + `CANVAS` skeleton first every time, even for a page you pushed before.
+- **Never clear a page before a load you have proven.** One schematic was cleared, the load was
+  rejected (`Failed to set document source`), and the page stayed empty. Prove a round trip on a
+  copy and keep the last known-good file for recovery.
+- Write source files as **bytes with LF endings**, every record terminated by its pipe and the file
+  by a newline. A Windows text-mode write produces CRLF and the push is rejected; a serializer that
+  faithfully copies EasyEDA's own unterminated last record reproduces the rejection.
+- **A byte-identical push short-circuits** and looks like success; validation only runs on the first
+  real edit. Test the pipeline with a real change.
+- One empty `TEXT` value makes the whole page reject, and the load right after a rejected one can
+  also fail — bisect carefully.
+- The first load of a new page writes library attributes (3D model, supplier fields) into instances
+  that lacked them; a later push that omits them **deletes** them. Keep them in the source or diff the
+  readback before re-pushing.
+- The call once **ignored its `document` argument** and overwrote the live PCB with a scratch board
+  (1 MB replaced by 30 KB). Check the document UUID in the response, and back up cold first.
 
 ### T15 — `document_load_from_file` de-duplicates by record id, silently
 
@@ -259,6 +342,32 @@ Nine parts came back as `C1`…`R1` with fresh unique ids, **irreversibly**. Use
 
 A screenshot shows the *pre-push* page. For a rendered image of what was actually saved, use the page
 thumbnail inside a fresh project export.
+
+### T17b — writes that report success and revert on save (later boards)
+
+- **After any PCB source push the `POURED` records are gone** (one document shrank from ~997 KB to
+  ~730 KB and DRC filled with "No Connection"). Run `pcb_rebuild_pours` before any DRC or Gerber.
+- `pcb_modify_primitive` and `pcb_modify_track` have returned success while geometry, layer or net
+  rolled back on save. Read back after saving; if it reverted, create the new object and delete the
+  old one.
+- `pcb_create_region` given a string `ruleType` saved an **empty** prohibit list. Set numeric enum
+  values and read the saved source (newer forks convert names).
+- EasyEDA reorders records on save: diff by `(type, id)`, never by line number.
+
+### T17c — library footprints written through the API (later boards)
+
+- `lib_footprint_update_document_source` returned `true` for a footprint made by
+  `lib_footprint_create` and **nothing persisted** (reopen showed only META/ATTR). The path that
+  worked: create the device binding symbol and footprint, open the footprint in its editor, add pads
+  with `pcb_create_pad` on that tab, save from the GUI menu, then close, reopen and read the pads.
+- On a later build the same update call landed pad geometry but **silently dropped top-paste fill
+  windows and reset SMD paste expansion to null**, and the footprint editor tab showed the version
+  one push behind. Verify a footprint change only from a fresh `project_export_file`, never from the
+  editor tab.
+- A footprint cloned with the same UUID is silently discarded; only a new-UUID footprint is added,
+  and every PCB reference must then be remapped.
+- Scan library SMD pads for a `hole` field after every swap: one SOD-523 footprint carried 0.29 mm
+  holes inside its pads and would have been drilled.
 
 ---
 
@@ -321,6 +430,9 @@ is the mode, not the archive.
 With an existing project uuid, an import lands the archive's content **alongside** what is already
 there. Importing a board twice gives you two boards, not an updated one.
 
+It appends a **new board every time**: one project reached 31 boards, and because detached schematics
+cannot be deleted through the API, its symbol count grew from 273 to 7041. Never import as a reset.
+
 **Guard.** Know which documents already exist before importing; delete what you mean to replace; and
 verify with `project_get_structure` afterwards. Take a backup of the project store first — the
 reference project took a live SQLite backup plus a full project export before the first write
@@ -365,6 +477,11 @@ metallic and non-metallic drilling information, the **drill table**, and the fly
 `other.drillTable: true` is what puts the hole table into the drill drawing; without it that file
 ships at 17 kB instead of 194 kB.
 
+On a 6-layer board the copper ids were `1, 15, 16, 17, 18, 2` (top, four inners, bottom) with the
+same silk, mask, paste, outline and drill-drawing ids; some builds want `{layerId, isMirror: false}`
+objects instead of bare integers. Newer forks widen the default set, but keep passing the list and
+**count the files written**. (later boards)
+
 ### T25 — two exports of an unchanged board never diff clean
 
 **Symptom.** Every Gerber layer carries **exactly one aperture that is defined and never used**, and
@@ -391,11 +508,23 @@ reference board, 1057 instead of 540, which would falsely blow the free-tier dri
 | **obround** (`%ADDnnO,wXh*%`) | needs its own branch — see T8 |
 | pour strokes and fills | **cannot be attributed to a net by pour-boundary containment.** Match them to the document's poured polygons by vertex; poured path coordinates are in units of 0.254 mm (10 mil), not mils |
 
+### T27b — one document, several units
+
+The PCB API works in **mil**, but not every field does: DRC positions and distances are in
+**0.01 inch**, a pad's `hole` is in 0.01 inch while its size is in mil, pad solder-mask/paste
+expansion is in **0.01 inch** (a raw 0.3 is 3 mil — if you compute 15+ mil you multiplied by 39.37),
+and poured paths are in 10-mil units. A drill-map export came back in mil on an mm grid. Every new
+parser prints its object count and one dimension cross-checked against a second source before it is
+trusted; "parsed 0 objects" is a parser bug until proven otherwise.
+
 ### T28 — `pick_and_place` and `bom` ignore the CSV file type
 
-They emit UTF-16 LE, tab separated. Also: **the PCB-side BOM reads supplier metadata from the library
-device, not from the schematic instance**, so it is stale wherever the two disagree. **The schematic
-is the source of truth.**
+They emit UTF-16 LE, tab separated — and on a later build the pick-and-place "`.csv`" was an **XLSX**
+(it starts with `PK`). Sniff the first bytes of every exported file; never trust the extension. The
+same export's `SHA256SUMS` listed files that did not exist: check every listed file exists.
+
+Also: **the PCB-side BOM reads supplier metadata from the library device, not from the schematic
+instance**, so it is stale wherever the two disagree. **The schematic is the source of truth.**
 
 ---
 
@@ -406,10 +535,22 @@ is the source of truth.**
 Check `server_info` for `extensionConnected: false`; it reconnects on its own in a few seconds.
 **Do not restart the bridge.**
 
+**Do not minimise the EasyEDA window.** Minimising suspends its renderer and drops the extension's
+WebSocket, which looks exactly like a dead bridge. On Windows, restore it without stealing focus
+(`ShowWindow(hwnd, SW_SHOWNOACTIVATE)`) and it reconnects by itself. (later boards)
+
 ### T30 — the application ignores a graceful quit on macOS
 
 `kill <pid>` is clean and the bridge reconnects in about four seconds. **After a restart the PCB tab
 must be reopened explicitly** with `editor_open_document` before anything else works.
+
+After a cold restart EasyEDA comes up on its start page and `project_get_structure` returns only a
+placeholder tab until `editor_open_document` is called with both the document UUID **and** the
+`projectUuid` — not a dead bridge. On one Windows build `project_open` / `editor_open_document`
+failed outright for *local* projects ("Failed to open EasyEDA project"); open them from the start
+page's recent list, or launch the application with the project file as its argument. **Instance ids
+change on every restart**: re-run `list_instances` and pass `instance_id` whenever two windows exist.
+(later boards)
 
 ### T31 — same-process results are not evidence about the saved document
 
@@ -466,19 +607,63 @@ The reference project used FreeRouting through a DSN/SES round trip. Four failur
 **Also:** EasyEDA single-quotes the net name in class definitions (`(class X 'X' …)`) and FreeRouting
 then binds nothing — emit **bare** class members.
 
+### What later boards added about routing at all
+
+These come from a 6-layer board that took several days of router time, and they are mostly about
+**when not to route**:
+
+- **Stop tuning after about three runs at the same open count.** One board went 342 → 62 → a
+  plateau of 37–44 open nets across ~20 runs, and a day and a half went into settings. A plateau is a
+  placement or netlist problem: measure the open links (length per net, links over 15 mm), then move
+  parts, simplify glue logic or pre-route the critical nets.
+- **Before any router hour, count legal escape-via sites for every pin** (pads, keep-outs, drill
+  class), and require at least two each. About 8 router-hours went into pins that had **zero** legal
+  sites: a bigger connector 0.42 mm from a QFN column, a decoupling pad 0.25 mm under a pin row, a
+  new resistor 0.31 mm in front of a pin.
+- **Build the must-meet power copper first, as fixed fixtures, and DC-check it alone.** Hours went
+  into closing the last five nets on a state whose 3.3 V path to the MCU measured 229–302 mΩ against
+  a 60 mΩ limit, because the trunk had been narrowed to 0.3 mm to make routing converge. Never relax
+  a power width inside the router to buy convergence; routers narrow power nets under congestion on
+  their own (a battery path came back at 0.091 mm while connectivity and DRC stayed green). Gate every
+  pipeline step on per-net wide-copper length against a current table, not on connectivity.
+- **An offline verify of routed copper is not a DRC.** One board reached 0/0/0/0 offline on its first
+  push; live strict DRC then found pad-to-pad gaps of 0.025 and 0.06 mm, test pads over an outline
+  step and inside a battery keep-out, and a GND island the offline plane model thought connected.
+  Push every placement freeze to the live board and run strict DRC before routing.
+- **Buying smaller drills is not a routing fix.** A paid 0.25 mm drill experiment blocked the same
+  four nets and added 31 hole-spacing violations.
+- FreeRouting's "unrouted" count is **connections**, not nets. With a single pass it can keep its
+  starting board (scored better than pass 1) — set a minimum of two passes. Run one JVM at a time
+  (~3 GB heap); two in parallel crashed on native memory. Judge its output by exact geometry and
+  EasyEDA DRC, never by its own score.
+- Grid quantisation needs margin: a 0.05 mm grid needed 0.102 mm clearance in the router input to
+  meet a 0.09 mm rule. A micron of overlap passes geometry but EasyEDA reports a Connection Error:
+  require ≥ 0.02 mm overlap at every joint.
+- EasyEDA's own autorouter: partial runs ("selected nets") made things worse; only all-nets with
+  existing wiring removed converged. The dialog is sticky — the remove option persisted into the next
+  run and nearly wiped a board.
+- Autorouters drop **vias into pads** freely (129 in two-terminal pads on one board). That is a
+  fabrication choice — order resin fill plus plated cap, see `03-jlc-manufacturing.md` §9 — and a
+  hand-soldering hazard, see `06-mechanical.md` §8.
+- A single-row 16-pin USB-C receptacle interleaves D+, D−, D+, D− along one edge: joining the
+  duplicates on one layer **always** crosses. Budget the layer change instead of searching for a
+  one-layer solution.
+
 ---
 
 ## A minimal push-and-verify recipe
 
 ```
-1. blank the target page (push a minimal empty document)
-2. push the generated document
-3. save
-4. read the document back
-5. compare: record counts per type, the complete designator set, and the per-pad net map
-6. quit the application, relaunch, reopen, repeat steps 4–5
-7. only now run DRC (settled, N identical runs) and export the netlist
-8. assert the netlist against must-connect / must-not-connect / must-be-open
+0. keep the last known-good source on disk; write the new one as LF bytes
+1. blank the target page (push a minimal empty document) — every time, even for a page pushed before
+2. push the generated document; check the response names the document you meant
+3. PCB only: rebuild pours, and judge them by their POURED records
+4. save
+5. read the document back
+6. compare: record counts per type, the complete designator set, and the per-pad net map
+7. quit the application, relaunch, reopen, repeat steps 5–6
+8. only now run DRC (settled, N identical runs) and export the netlist
+9. assert the netlist against must-connect / must-not-connect / must-be-open
 ```
 
-Anything that skips step 5 is not verification.
+Anything that skips step 6 is not verification.

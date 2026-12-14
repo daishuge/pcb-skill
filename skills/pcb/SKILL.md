@@ -18,7 +18,8 @@ failures that theory does not catch, and the gates that catch them.
    a live page is an ESTIMATE and must be labelled as one.
 2. **好装配 — assemblable by hand.** The user solders this. No QFN/DFN/exposed-pad-only
    packages unless the user says otherwise. Every pad reachable with an iron, in an order
-   that does not trap a joint behind a tall part.
+   that does not trap a joint behind a tall part. If the user picks machine assembly instead,
+   ask *who* assembles and on how many faces: that re-ranks parts and can void the free board.
 3. **免费 PCB — the board should cost nothing.** JLC's free-prototype coupon has hard
    geometric and process limits. Design inside them from the first sketch, not at the end.
 
@@ -44,7 +45,7 @@ Read `references/01-workflow.md` for the full version. In outline:
 |---|---|---|
 | **1 Concept** | what it does, for whom, the hard vs soft constraints | the user has answered every question whose two answers give different boards |
 | **2 Schematic + sourcing** | full schematic, priced BOM, staged carts | netlist assertions pass; every price VERIFIED or labelled ESTIMATE |
-| **3 Layout + routing** | placed, routed, poured board | placement is *routable*, not merely legal; DRC 0/0; adversarial review clear |
+| **3 Layout + routing** | placed, routed, poured board | stack-up checked on the live order page; placement is *routable*, not merely legal; DRC 0/0; post-route quality gates; adversarial review clear |
 | **4 Fabrication + purchase** | verified Gerber, order at the pre-payment page | the package is verified independently of the EDA that produced it |
 
 **Never place an order or pay.** Drive to the pre-payment page and stop.
@@ -62,6 +63,13 @@ These are load-bearing. `references/02-review.md` explains each with the failure
 - **A wait condition must answer: if this crashed right now, would my filter emit a line?**
   Watchdogs cover four terminal states — output present, crash signature, process gone,
   wall-clock timeout — plus a progress-rate floor.
+- **Routed and DRC-clean is not buildable.** An autorouted board with DRC 0 had decoupling
+  15–43 mm from its ICs, a whole rail on one 0.16 mm trace and unusable fiducials. After
+  routing, gate decoupling distance along the copper, DC-DC loops, rail resistance and
+  fiducial windows (`references/02-review.md` meta-lesson 8).
+- **A fab rule anyone states is a hypothesis** — the user's included. When the stack-up
+  freezes, read a live quote with a draft Gerber for thickness, finish, minimum hole and
+  panelisation; a remembered thickness cost one board its enclosure.
 - **Verify the tool before trusting the result.** Three separate checkers on this project
   silently measured the wrong thing (a cached 3D model, a bounding box instead of a pad, a
   merged copper label). Calibrate every geometric transform against a known asymmetric object.
@@ -90,3 +98,6 @@ produced them. Each directory has its own README.
 - `scripts/routing/` — the DSN/SES autoroute chain with a four-state watchdog and a rate floor
 - `scripts/verify/` — netlist assertions, Gerber parsing, drill census, 3D interference
 - `scripts/notify/` — a progress relay so a long run is never silent
+
+For a quick first pass over the live board, the recommended MCP fork also ships a `pcb-lint`
+skill (see `setup/easyeda-mcp.md`). It is a hygiene check, not a substitute for these gates.

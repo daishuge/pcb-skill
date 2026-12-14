@@ -40,6 +40,23 @@ Counter-examples — things that were **asked and should not have been**, or tha
 - *"Should I ask the panel seller whether 2-lane operation works?"* — the user's ruling was **do not
   ask the seller**; the answer would be unverifiable marketing. Design a hedge instead (see 07).
 
+Later boards added three questions that also pass the test, because each answer moves parts between
+faces or changes what may be bought:
+
+- **Who assembles?** The fab's own SMT line, a third-party assembler, or the user by hand. This
+  decides panelisation and rails, whether the free board coupon survives, and whether the fab's
+  assembly library constrains part choice at all (`03-jlc-manufacturing.md` §8a).
+- **What equipment does the user own?** Hot air only, a hot plate (what size), a stencil (printed or
+  steel), no reflow oven? One board's side split was redone three times in a day because equipment
+  was assumed.
+- **Single- or double-sided SMT?** Single-sided — all SMT on one face, hand-solder pads and headers on
+  the other — is cheaper with most assemblers and is a hard constraint for a hot plate. Once given, it
+  is a hard constraint: when routing later fails to converge, it is *not* a lever.
+
+And one priority that must be asked, not assumed, because users change it between boards: **is this
+revision quality-first or cost-first?** The answer decides whether a cost saving that needs a re-layout
+or re-verification is worth doing at all.
+
 ### What Phase 0 produces
 
 One document — call it `MISSION.md` — with:
@@ -156,6 +173,13 @@ Also in Gate 2:
   justified. The reference project had 13 substitutions and every one had a one-line reason.
 - **Save, quit the EDA completely, reopen, and re-measure.** Same-process results are not evidence
   about the saved document.
+- **Every net is joined by drawn wire**, not by a shared name on two wire islands; the count of
+  segments linked to their net only by a name is 0 (`05-easyeda-mcp.md` T1b).
+- **Every off-board part lands somewhere.** A speaker, cell, thermistor or switch wired off the board
+  needs a pad, wire land or connector footprint, or it is simply missing from the netlist — and DRC,
+  which only flags single-pin nets, will not notice. Trace each one from requirement to landing pad.
+- **Every programmable chip has a complete flash path** — RX, TX, boot strap and reset, plus its own
+  USB pins if it has them — with no bodge wire. A chip that cannot be programmed is a brick.
 
 **Sourcing gate:** every price is VERIFIED against a live page or labelled ESTIMATE. See `04-sourcing.md`.
 
@@ -183,6 +207,18 @@ still be unroutable. Derive it:
 - List parts with **no** side offering a via lane. Twelve, in the reference project, six of them in
   the audio cluster.
 
+**Freeze the stack-up against the real order page.** Before placement starts, read a live quote for
+thickness, finish, mask colour and minimum hole on the route you will order through
+(`03-jlc-manufacturing.md`). A thickness taken from a person's memory cost one board its enclosure.
+
+**Before the first router hour** (details in `05-easyeda-mcp.md`, routing):
+
+- push the frozen placement to the live board and get a clean strict DRC — an offline model of the
+  copper is not a DRC;
+- count legal escape-via sites for every pin, at least two each;
+- lay the must-meet power copper as fixtures, DC-check it, and never narrow it to buy convergence;
+- after about three runs at the same open count, stop and change placement or netlist.
+
 **Before routing, read the layer status directly.** A four-layer board can sit in a state where the
 design rules say four layers, the physical stack-up record says four layers, and the inner layers'
 `layerStatus` is `0` — copper cannot be placed on them. Hours of autorouting on a board that is
@@ -196,6 +232,9 @@ electrically two layers is the failure this prevents.
 - An independent clearance sweep that reproduces the EDA's own numbers on a different code path.
 - Pad-by-pad reconciliation of PCB nets against schematic nets: symmetric difference empty.
 - Cold restart, re-measure, fingerprint unchanged.
+- Post-route quality gates — decoupling distance by copper path per supply pin, DC-DC loops, rail
+  resistance, fiducial windows, slot widths, polarity marks (`02-review.md` meta-lesson 8). An
+  autorouted, DRC-clean board failed every one of these once.
 - Adversarial review clear (see `02-review.md`).
 
 ---
@@ -224,6 +263,10 @@ different code paths agreeing is what "verified" means here.
 Then order — and see `03-jlc-manufacturing.md` for which route honours a coupon. **Drive to the
 pre-payment page and stop.** Logins, CAPTCHAs and payment are the user's; prepare everything else so
 their part takes two minutes.
+
+After the user submits, **reopen the order and compare every option with the design record**, and
+re-read the status before saying anything is payable: an order waiting on the fab's own engineer
+(manual panelising, audit) can show "awaiting payment" while it cannot be paid.
 
 ---
 
@@ -255,6 +298,12 @@ nothing; the same content pasted into ten prompts costs ten times.
   brief in the reference project stated the wrong coordinate unit — a value the orchestrator had
   personally disproved ten minutes earlier and then re-typed from recollection. The worker caught it
   by triple-calibrating against known geometry. That was luck.
+- **Every long job writes to private, tag-named outputs, and a pipeline stops at its first failure.**
+  Two passes writing one shared route file deleted three nets once and 42 ground vias another time,
+  each reporting success; a generator that kept going after a failed step exported a half-built
+  model over a good one. Nothing is exported after a failure.
+- **A worker that runs for hours keeps a STATUS file with real timestamps and a HANDOVER file of
+  traps**, so progress is readable without asking and a successor does not re-pay them.
 - **Reuse before rewriting.** Every rewrite re-pays every price the original already paid. The
   reference project's second iteration reused the first's autoroute chain, price-fetch scripts and
   trap list, and each of those saved a day.

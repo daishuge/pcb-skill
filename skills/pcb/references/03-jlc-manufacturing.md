@@ -24,6 +24,22 @@ Every figure carries how it was established:
 > The international site (`jlcpcb.com`) and the Chinese site (`jlc.com`) **do not share a fee
 > schedule**. One carries a small-hole surcharge the other does not. Use the site you will actually
 > order from.
+>
+> Facts marked **(as of 2026-11/12)** come from later boards — a 2-layer and a 6-layer — ordered after
+> the reference project. They are dated observations of a moving target, not stable rules.
+
+### Test the order page at stack freeze, not at order time
+
+**A fab rule stated by a person — including the user — is a hypothesis.** On a later board the user
+said the free range was "0.8 to 1.6 mm"; the design froze at 1.0 mm with a promise to verify before
+ordering. The order page was opened only after routing, and the coupon required 1.6 mm. The
+enclosure, its total thickness and a printed stencil holder all had to change.
+
+So: when the stack-up is about to freeze, upload a draft Gerber to the route you will really order
+through and read the quote for **thickness, layer count, mask colour, surface finish, minimum hole and
+panelisation**. List what thickness feeds downstream before changing it: enclosure height, stencil
+holder recess, through-hole lead length, stiffness (0.8 mm is roughly one eighth as stiff as 1.6 mm,
+so jacks and pots need support).
 
 ---
 
@@ -60,7 +76,7 @@ And:
 | 单片出货 | **no panelising.** Do not design a panel or a V-cut array |
 | 常规工艺 | the envelope in §4. Anything outside it is a surcharge and may void the coupon |
 | 4/6 layers → 绿油 only | **green solder mask.** Colour is not a design choice on a free 4-layer board |
-| 1.6 mm | thickness is fixed |
+| 1.6 mm | thickness is fixed for 4 and 6 layers. (A later 2-layer board was accepted free at 0.8 mm — check per layer count, on the live quote) |
 | 不需要阻抗 | **no impedance control.** Design differential pairs to a computed impedance and accept the tolerance; you cannot order controlled impedance on this coupon |
 | 嘉立创小助手 / 移动端下单 | **the ordering route is part of the coupon.** See §7 |
 
@@ -79,6 +95,38 @@ coupon it spent the whole project designing for.
 >
 > *("The same phone number, the same device, or repeated use of the same address are all treated as
 > one user … free-prototype coupons must be claimed by scanning a WeChat QR code.")*
+
+### 1a. The 6-layer EDA coupon (as of 2026-11/12, measured on the ordering assistant)
+
+A later 6-layer board, 5 pieces, quoted **free** under a coupon titled `1-6层板OSP EDA专用券`
+("1–6 layer OSP EDA-exclusive coupon"), part of a "PCB + SMT blind-box" coupon family. Conditions as
+measured — the form pops a warning and drops the coupon when one is broken:
+
+| condition | observed |
+|---|---|
+| thickness | **1.6 mm only** (1.0 mm → `六层板板厚不是1.6`, "6-layer thickness is not 1.6") |
+| mask / finish | **green, OSP** |
+| delivery | **single boards.** Selecting any panel option → `不符合特价订单工艺` ("does not meet the special-offer process") and the coupon is cancelled |
+| inside the free price | via-in-pad filled with resin and plated over (POFV); 0.30 mm minimum hole with 0.40–0.45 mm pads; the vendor's standard 6-layer stack (finished ≈ 1.54 mm, "accept difference" required) |
+| quantity | about two coupons claimable a month, 30 days' validity, only one 6-layer free use per month |
+| after delivery | the rules page asks for a photo of the soldered board, or the next month's 6-layer eligibility is lost |
+| audit | the coupon is cancelled at review if minimum hole, track/space or size falls outside the free range (thresholds not published) |
+
+A **blind-box** coupon may cover the bare board only, or board **plus** SMT (engineering, joint and
+changeover fees waived; parts still paid, assembly on the same order). Which one you draw is random.
+
+Coupons belong to the **account that claimed them**. If more than one account exists, check which
+one holds the coupon before filling the form — the form does not carry across accounts.
+
+**The 7 × 7 cm trap.** The vendor's own SMT line refuses boards smaller than 70 × 70 mm as single
+pieces (`机器限制暂不能上SMT贴片`, "machine limit, cannot do SMT"). The only offers are to change the
+size or to let the vendor add process rails — which turns the order into a panel and **cancels the
+free coupon**. Measured outcomes:
+
+- a 7 × 7.5 cm single board with SMT selected kept the coupon (whether review would later reclassify
+  breakaway wings as a panel was not verified);
+- a free bare board sent to a **third-party assembler** that needs no rails kept the coupon. Choosing
+  the assembler is therefore part of the coupon decision — see §8a.
 
 ---
 
@@ -205,6 +253,17 @@ agree. Position taken:
   quotes with different drill files, not by reasoning.
 - **0.15 / 0.25 — do not use.** JLC's own words: `非常规！费用高请慎用`.
 
+**What a later 6-layer board measured (as of 2026-11, international-site quote):** minimum hole is a
+price tier — 0.25 mm cost about **2.1×** the 0.30 mm board price and 0.15 mm about **2.7×**; the CN
+coupon rules cancel the coupon when the minimum hole is outside the free range. Moving from 0.25 to
+0.30 mm with the same 0.45 mm pad needed no re-route, but did need the via pitch raised to ≥ 0.60 mm
+(hole-to-hole follows the drill: 29 errors until it was). The rule that board ended on, and the one to
+start from:
+
+> **Every via drill ≥ 0.30 mm, pad ≥ 0.40 mm (0.45 preferred), via centre spacing ≥ 0.62 mm.**
+
+Paying for smaller holes did not rescue a congested layout either (see `05-easyeda-mcp.md`, routing).
+
 ---
 
 ## 5. The drill-count surcharge — compute it for *your* board
@@ -299,6 +358,12 @@ rules pages and the live account page agree.
 
 It generates a Gerber, uploads it, and **opens the ordinary web order form** — the one that refuses
 the coupon.
+
+**Contradicting data point (as of 2026-11):** a later 2-layer board — 0.8 mm, green, lead-free, OSP,
+5 pieces — *was* accepted at ¥0 under a 2-layer EDA coupon through the EDA's one-click order. So the
+route that honours a coupon may depend on the coupon family and layer count. The rule that survives
+both: **read a ¥0.00 quote on the exact route you will submit through**; never infer it from another
+route or another board.
 
 **Two corrections the reference project had to make to its own earlier research, both worth knowing:**
 
@@ -466,6 +531,88 @@ rounded corners. This does not apply to a bare-PCB order.
 **JLC SMT part prices are not LCSC prices.** Price a machine-assembly BOM from the SMT match screen,
 never from LCSC listings. (They are also different *stock* pools — see `04-sourcing.md`.)
 
+### Standard vs economic (as of 2026-11/12 — re-read the live fee table)
+
+The official fee table is an **image** on the help page; text scrapers return nothing, so open it in a
+browser.
+
+| | standard (标准型) | economic (经济型) |
+|---|---|---|
+| sides | both | **one** |
+| engineering fee | ¥150 per side | ¥50 |
+| stencil | ¥50 per side | none |
+| per joint | ¥0.01 | ¥0.01 |
+| changeover, per part type | ¥8, capped at ¥800 — later help answers say basic-library lines pay it too; budget *every* line × 8 | ¥20 per extended type, capped at ¥800 |
+| minimum board | 70 × 70 mm, 5 mm rails, 3–4 asymmetric Ø1 mm fiducials | 10 × 10 mm |
+
+Read from help pages, not measured: economic reflows at 255 °C, so heat-sensitive parts (Wi-Fi
+modules, RGB LEDs, LGA) are standard-only — and nobody publishes the list; the order system tells you.
+Economic 6-layer wants ENIG, not OSP; economic 4-layer only takes one stack; V-cut panels are refused,
+stamp holes accepted.
+
+**Where the money goes.** On one 58-line BOM the changeover fee was most of the processing cost:
+29 extended lines × ¥20, and 13 of those were passives whose value simply was not a basic-library
+value. The lever is the number of part types — basic-library values for passives, one part number per
+function — not the design. With an invoice, add **8 %** to the processing fee.
+
+### The SMT quote walkthrough — traps measured on a real order (as of 2026-11)
+
+- Pricing needs an existing PCB order. Converting an already-shipped order to SMT **modifies** that
+  order and sends it to manual review — ask first. The vendor's demo order can carry your BOM and
+  placement file for a dry run.
+- On the demo order the page total contains **only basic-library parts**; extended lines show unit
+  price 0. On the real order all lines were in the total. Model the parts money as ladder price ×
+  needed quantity, prove the model reproduces the page's figure on the basic lines, then apply it to
+  the extended ones. A second page that takes the BOM alone ("BOM 备料") gives an independent
+  whole-order estimate — but leaves a BOM record in the account; say so.
+- Choose "exported from: JLC EDA" **before** uploading the placement file; switching afterwards
+  silently drops the file. "Next" does nothing, with no error, until the DFM and stencil confirmations
+  are chosen.
+- The match page lists a short designator on both sides when it is a substring of another (`U1` vs
+  `U101`). Avoid designators that prefix others.
+- There is **no free-text remark** on the SMT order or match page, and the header "select all" skips
+  rows that need an LED-colour confirmation. Side, DNP and orientation can only be enforced at the
+  paid **DFM confirmation** — that is the gate for part orientation, so keep it manual.
+- Until the PCB order passes audit the SMT flow stops at the match page; the draft is kept.
+- A manually panelised order is **not payable** until the vendor's engineer finishes the panel
+  (about 3 h). The row reads "awaiting payment" meanwhile; open the progress view before telling
+  anyone to pay.
+- Precision routing (±0.1 mm) needs a single board ≥ 5 × 5 cm with 2–3 locating holes ≥ 1 mm, and
+  cannot be combined with expedite — but the form rejects it only at submit. Run the order check
+  before promising an edge tolerance.
+- **Forms are not saved, and a form left open for hours is not trustworthy**: a re-quote silently
+  dropped the ENIG and board fees while the UI still showed ENIG, and one rejected submit cleared four
+  option rows. Re-select every paid option, compare the total with your table, and read the fee
+  breakdown on the order after submitting.
+- Clicking the *text* of the compliance declaration on the confirmation drawer also ticks its consent
+  box; untick it if consent has not been given.
+
+### 8a. A third-party assembler is often the better split
+
+The bare-board house and the assembler need not be the same company. A free bare board plus a small
+assembler that needs no rails keeps the coupon (§1a) and avoids per-type changeover fees.
+
+**Market rates (as of 2026-12, marketplace listings for customer-supplied boards and parts — verify
+by asking; listed prices are often placeholders):** about ¥0.005 per pad, a ¥90–200 minimum per
+design, stencil ¥50–80, hand-soldered through-hole ≈ ¥0.04 per joint, usually no changeover fee. At
+prototype quantity the minimum dominates.
+
+Illustrative arithmetic, processing only — 200 pads per board, 30 part types of which 10 extended,
+5 boards, single-sided: third party ≈ ¥160, vendor economic ≈ ¥260, vendor standard ≈ ¥453; an
+all-basic single-sided BOM on vendor economic ≈ ¥60.
+
+| board | first choice |
+|---|---|
+| single-sided, few extended types | vendor economic |
+| many extended types, parts already bought | third-party assembler |
+| double-sided, 0201, fine pitch, RF modules | vendor standard, or a third party that confirms it can |
+
+With a third party, the vendor's assembly library stops constraining part choice — **what you can
+actually buy** constrains it instead (`04-sourcing.md`). Send Gerber, BOM, placement file and a
+one-page process sheet: the no-substitution list, which parts are hand-soldered afterwards, fixturing
+when there are no rails, via-in-pad and finish notes, who buys which parts, and a first-article check.
+Bare boards can ship from the fab straight to the assembler.
+
 ---
 
 ## 9. Order-form checklist
@@ -501,8 +648,23 @@ Two things the form says that are worth keeping:
   a Gerber, the file governs via tenting, not the form.** Make sure the design tents what you want
   tented.
 
+Rows later boards added (as of 2026-11/12):
+
+- **Via-in-pad.** If any via sits inside a pad — autorouters do this freely — choose resin fill plus
+  plated cap (`过孔塞树脂+电镀盖帽`, POFV). It was inside the free price on the 6-layer coupon.
+- **Board marking** has no free "nothing" option: the free choices print an order code or a
+  date/serial QR code at a position you specify, and "no marking" costs extra. A QR code needs about
+  8 × 8 mm without tented vias; if no such area exists, take the text code.
+- **Quality compensation** defaults to a paid tier; the standard-contract option is free.
+- On 6 layers, specify the layer order (`GTL-G1-…-GBL`) and accept the stack difference.
+
 **Confirm the total reads ¥0.00 with the coupon applied before going any further.** If it does not,
 stop: something about the coupon's conditions is not what you think.
+
+**Hand the human a table, not "the form is filled".** The form does not persist (§8): give every
+option with the price read after each step. **After submission, reopen the order and compare every
+option with the design record** — on one board the design assumed 1.6 mm and the order went in at
+0.8 mm, caught only because someone asked.
 
 ---
 
@@ -527,6 +689,21 @@ Two lessons:
    changed the output. Counting copper files in the export answered that in a minute.
 2. **Anything the file cannot carry becomes a human checklist item, written down, at the order
    step.** Put it in the build/order instructions, not in a comment.
+
+---
+
+## 10a. Silkscreen the fab will actually print
+
+- Minimum on the standard process: **1.0 mm text height, 0.15 mm stroke**; smaller needs the
+  high-precision option. EasyEDA's `fontSize` is a line box — the ink is about 0.54 of it.
+- Silk within **0.15 mm of a pad or on exposed copper is deleted** by the fab. One board had 470 strokes
+  closer than that to a mask opening. Check silk against the **exported mask Gerber**, clip it, and
+  read back the exact ZIP you upload.
+- Bottom text mirrors in X only; filled and polygon silk does not mirror, and bottom designators at
+  180° read upside down when the board is turned over. Verify by rendering the flipped Gerber.
+- Check labels as data, not pictures: 36 designators on one board were hidden by an attribute that
+  an image-based check could not see, and two identical-footprint capacitors (4.7 µF and 47 nF) had
+  their labels swapped. Gate: each designator's nearest same-footprint part is its own, with margin.
 
 ---
 

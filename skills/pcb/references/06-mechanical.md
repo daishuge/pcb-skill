@@ -60,6 +60,25 @@ And when you find a metadata lie like this, **fix the metadata**, because the ne
 enclosure designer will both read it. An enclosure built from that model would have had a 10 mm boss
 and a hole under the battery.
 
+Two more of the same class from later boards: a card socket's library 3D model sat **0.69 mm off its
+own footprint**, and the EDA's 3D view is cached — close and reopen it after a change, and read the
+board thickness back from it after any stack decision (one showed 1.67 mm after 1.0 mm was agreed).
+
+### Static interference cannot see "too far apart"
+
+An interference check finds solids that overlap. It cannot find a key stem that **never reaches** its
+switch. On one enclosure all four side keys missed their switches: the stem length had been taken
+from the switch footprint's outline instead of the switch body, leaving the stems 0.6 mm short with no
+travel to spare. For every actuator — key, slide, lever — **sweep the moving part along its travel
+direction** and report what it touches first and at what distance: the switch actuator, at the
+datasheet's actuation point, before any hard stop.
+
+### Measure pads, not bodies, against keep-outs
+
+A switch body stood 0.34 mm clear of a battery's footprint, so it was called clear. Its rear solder
+pads reached 0.05 mm from it. The keep-out question for anything that touches the board face — a cell,
+a gasket, a shield — is asked of **pads and joints**, which are often wider than the body.
+
 ---
 
 ## 2. Heights against the enclosure gap
@@ -163,6 +182,26 @@ cell forward-biases the charger's substrate diode straight to ground and short-c
 unprotected lithium pouch. Fix: unmistakable `+` / `−` silk, **and** make the two pads visually
 different in size or shape so polarity is readable without the silk, **and** a hard "meter the leads
 before soldering" gate in the assembly checklist.
+
+### Connector cutouts come from the shell, not the socket (later boards)
+
+An enclosure contract specified a USB-C opening from the receptacle's **plug cavity**, 8.34 ×
+2.56 mm. The connector's metal **shell** is 8.94 × 3.16 mm, and the board's STEP showed it interfering
+with the case. Size every opening from the datasheet's *outer* shell dimensions, confirmed by a
+section through the board's own STEP, plus a uniform clearance (0.2 mm per side there).
+
+A **mid-mount** ("sink") connector sits in a notch in the board edge, and the notch has its own rules:
+the inner corners need a relief (dog-bone) or the milled radius leaves zero clearance to the shell,
+and any plated slot for the shell legs must meet the fab's minimum slot width (one was 0.5 mm against
+a 0.6 mm minimum). The whole mid-mount body sits below the board's top face, so check that the case
+wall does not block the board from dropping into place.
+
+### Double-sided-contact FPC sockets
+
+Some FPC sockets have contacts on **both** faces. The cable then inserts either way up — and upside
+down every pin is reversed (on one board, the display's I²C clock would have met the backlight boost
+output). Nothing mechanical prevents it, so the assembly guide must say which face goes up, in words
+and in a picture.
 
 ### User-facing openings
 
@@ -397,6 +436,18 @@ measured on the solid, none of the locating pegs reaches through. Accepted, with
 adhesive wicks into an open hole, and a Ø1.2 mm hole is a place for the pouch to be pressed in over
 time.
 
+**Hand-solder pads need a legal zone from the enclosure, not "near the cell".** On a later board a
+worker told to put the battery pads "in or beside the cell area" put them directly under the cell —
+where each joint would lift it. Get the permitted region from whoever owns the enclosure *before*
+moving such pads. And give every hand-solder land room for an iron: one battery `+` pad sat 0.70 mm
+from the grounded USB shell leg, one slip from a short across the cell. Larger pads, wider spacing, and
+`+`/`−` on each.
+
+**Single-sided assembly keeps the back face a mechanical surface.** If parts are machine-placed, put
+them all on one face and keep the other for hand-solder lands, test pads and headers only. Once a user
+has ruled out back-side placement, treat it as fixed: when routing will not converge, move parts, add
+layers or re-assign pins — do not reopen the back face.
+
 **Battery lead routing is a design item.** With no pass-through in the board, the leads must wrap an
 edge. Find the free window and measure it: the reference project's only one was 4.85 mm wide, and it
 put the wires directly over the parts that already blocked the plug. That problem disappeared when
@@ -478,6 +529,14 @@ Two more assembly facts that belong in the build instructions rather than the BO
   plastic body gives the iron tip nowhere to sit, and a bridge to the neighbouring pin is easy to
   make and hard to see. Accepted — with the ordering constraint written down, which costs nothing.
 
+**Give the builder an interactive placement map.** The open-source InteractiveHtmlBom (iBOM) does
+this well, but it cannot read an EasyEDA Pro board directly — convert to its generic JSON, and
+generate from the **final readback**, never from the plan (a stale table had two wrong entries).
+Before looking at the page, check centre, side and angle of every part against the placement file.
+The bottom view is flipped: pre-mirror bottom designator text and confirm which axis the real board
+(or its stencil jig) is flipped about. Open the result at desktop, tablet and phone widths; on one
+version the default single-side view reset on load and the phone layout was unusable.
+
 Also worth flagging to the builder: **vias inside pads**. On the reference board 88 of 517 vias had
 their barrel inside a mask opening; 68 of those were fully inside a top pad on the *same* net —
 deliberate via-in-pad under decoupling caps and the inductors, electrically correct. For hand
@@ -495,6 +554,13 @@ extra solder and expect a slightly starved fillet.
 [ ] the gap set by a measured tallest part — including mated plugs, not just sockets
 [ ] every connector: mouth direction established (not inferred) and mating volume drawn
 [ ] every connector: the mating half exists, is in the cart, and can be joined by hand
+[ ] every enclosure opening sized from the connector's outer shell, checked on the board STEP
+[ ] mid-mount notches: corner reliefs, slot widths at the fab minimum, board can drop into the case
+[ ] double-sided FPC contacts: insertion face stated in the assembly guide
+[ ] every actuator swept along its travel: it reaches the switch, before the hard stop
+[ ] keep-outs checked against pads and joints, not only bodies
+[ ] hand-solder pads: in a zone the enclosure allows, iron access, +/− marks, spares bought
+[ ] mounting holes and strain relief present (a missing pair was waved through as "ready with notes")
 [ ] flex fold: datum, reach, contact face, mouth, insertion window, bend region — each with evidence
 [ ] pin-1 marker and the parts manifest agree with the fitted part, not a spare
 [ ] no part inside any module body (real bodies, not courtyards)

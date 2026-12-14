@@ -77,6 +77,15 @@ hand-solder for free".
 the international API called "Preferred" all read **`SMT扩展库`** — extended. Budget them at the
 extended rate. The authoritative field is the one on the page the vendor bills against.
 
+**Look the class up per line, before the schematic freezes** (later boards). The schematic's
+`JLCPCB Part Class` attribute can be stale, and guessing is worse — a part confidently called basic was
+extended. The MCP cannot answer this: the library tools confirm part, footprint and class field, but
+the SDK has no stock or price field. As of 2026-11 the vendor's parts-search page fetched its data
+from an unauthenticated JSON endpoint — `POST https://jlcpcb.com/api/overseas-pcb-order/v1/shoppingCart/smtGood/selectSmtComponentList`
+with `{"keyword":"C17414","currentPage":1,"pageSize":5}` — returning `componentLibraryType`
+(`base`/`expand`), a preferred flag and `stockCount`. It is undocumented: use it for class and stock
+only, sparingly, and expect it to change.
+
 **Also verify part numbers themselves.** Two part numbers carried through several documents in the
 reference project were simply wrong: one pointed at a 2512 resistor instead of a DAC, another at an
 MCU instead of a codec. Resolve every part number to a live product page and check the MPN matches
@@ -251,6 +260,45 @@ Also: **prices differ between the two systems** — the assembly service explici
 book (`嘉立创将完全弃用立创商城的价格体系，采用自用的价格体系`). Price a machine-assembly BOM from the
 assembly match screen; price a hand-solder BOM from the retail cart.
 
+**Even one pool has two stock numbers** (later boards): physical stock (`stockCount`) and a
+pre-sale-able figure (`canPresaleNumber`, which can be negative). Different pages show different ones,
+so a part read "pre-order, 0" on one page and orderable on another. Check the number on the page the
+order will actually go through, and hand over an explicit "if this line turns red" instruction —
+including whether a substitute is mechanically acceptable — for any doubtful line.
+
+**Price in the currency and channel you will pay in.** For a CNY budget, read the domestic retail
+site's tax-inclusive ladder price; an international site's USD price is not a substitute, and the gap
+ran 10–15 % on one board. When a worker cannot get the domestic price, it writes "domestic price not
+obtained" — never a converted overseas one. Re-price at the ladder tier actually bought: one SMT
+estimate came out at half the real figure because it used reel pricing, and joint counts were 474
+against an estimate of ~220 (an exposed pad counts).
+
+### When the assembler is not the parts distributor's own line
+
+If boards go to a third-party assembler (`03-jlc-manufacturing.md` §8a), stop filtering parts by
+the distributor's assembly library or its assembly stock — neither says anything about what *you*
+can buy. Judge availability on channels you can actually order from, and prefer **one-stop**: buy the
+whole BOM from one in-stock source, replace out-of-stock lines with in-stock equivalents there, and
+offer a marketplace part only as a separate, costed option when it saves a lot.
+
+The reverse also holds: a marketplace part that is not in the vendor's assembly library **cannot be
+machine-placed by the vendor** — it is consigned or hand-soldered. Count that against any "assembled
+in one pass" advantage before recommending it.
+
+**A price that looks too good is a suspicion, not a finding.** A memory chip at a small fraction of the
+distributor's price was first reported as "probably pulled or refurbished" — an inference from price
+alone, later withdrawn. The honest handling: say it is inferred, buy spares, check the marking on
+arrival, bake if moisture-sensitive, and make "read the device ID and run a memory test on the board"
+an arrival test.
+
+**Check lifecycle against the planned volume.** A main IC flagged NRND is fine for three units and a
+problem for thirty; say which.
+
+**Do not adopt a part whose pin roles cannot be established.** A marketplace jack sold under a common
+name had no datasheet, and the same name from two other makers had different pinouts and outlines —
+so which pin was the tip and which the detect switch was unknowable. The listed-name match was worth
+nothing.
+
 **Currency, if you convert:** calibrate the rate against parts whose price you know in both
 currencies rather than using a headline FX rate, and record the calibration. The reference project
 used CNY = USD × 6.10, calibrated over 12–13 ladder readings with a 0.25 % spread and re-confirmed on
@@ -339,3 +387,15 @@ insurance lines — because those are things that must be bought and would other
 **Deliberately-unused manifest entries are worth recording too**, with the reason: a part dropped by
 a later decision, a part whose retail stock was zero, a part whose datasheet turned out not to
 publish a pinout. Otherwise the next reader re-derives the rejection.
+
+**Reconcile the cart against every report, not just the BOM** (later boards). Purchasable items hide
+in mechanical and assembly reports: an antenna's cable length, a mating plug, a spare. Before calling
+procurement final, grep those reports for anything to order and match each against a cart line — one
+antenna was bought with the wrong cable length because its requirement lived only in a mechanical
+note. Specify an antenna by size, connector generation, cable length (and from which end it is
+measured — sellers rarely say) and cable diameter together.
+
+**Keep buy-source out of the supplier field.** A marketplace link typed into the EDA's `Supplier Part`
+field triggers assembly-BOM warnings; use a separate attribute such as `Buy Source`.
+
+**Buy spares for every hand-soldered part**, and more for the small ones.
