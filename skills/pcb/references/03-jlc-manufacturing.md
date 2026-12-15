@@ -587,6 +587,54 @@ function — not the design. With an invoice, add **8 %** to the processing fee.
 - Clicking the *text* of the compliance declaration on the confirmation drawer also ticks its consent
   box; untick it if consent has not been given.
 
+### Reading the quote pages from a browser agent (as of 2026-11/12)
+
+The SMT pages render far more than they show, and an agent driving a real, logged-in browser can
+read it all in one pass instead of clicking row by row. Everything here is **read-only**: it reads
+what the page itself already fetched for the logged-in user. Do not forge requests, replay calls
+with copied headers, or call write endpoints.
+
+- Per-part library class and the two stock numbers (`stockCount` vs `canPresaleNumber`) come from
+  the no-login lookup endpoint in `04-sourcing.md`.
+- **Capturing the site's own requests.** `window.XMLHttpRequest` is replaced by a monitoring
+  wrapper that returns a native instance carrying its *own* `open` / `send`, so patching
+  `XMLHttpRequest.prototype` records nothing. Wrap the constructor and hook the instance:
+
+  ```js
+  const Orig = window.XMLHttpRequest, log = (window.__cap = []);
+  window.XMLHttpRequest = function (...a) {
+    const x = new Orig(...a), o = x.open, s = x.send;
+    x.open = function (m, u, ...r) { x.__m = m; x.__u = u; return o.call(x, m, u, ...r); };
+    x.send = function (b) { x.__b = b; return s.call(x, b); };
+    x.addEventListener('loadend', () =>
+      log.push({ m: x.__m, u: String(x.__u).split('?')[0], req: x.__b, status: x.status,
+                 res: x.responseText.slice(0, 4000) }));
+    return x;
+  };
+  ```
+
+  Install it, then trigger the page's own buttons. A bare `fetch` to an API path answers **403** —
+  don't fight it; open the page that makes the call.
+- **The settlement call says what the total covers.** "备料完成，下一步" fires
+  `smtBomResultView/v1/countSmtOrderFee`; its `materialMoney` is the basic-library lines only — the
+  extended (`componentSource: preSale`) lines have no field at all. Validate your parts model on the
+  `shop` lines (ladder step containing `needStockNumber` × `needStockNumber`, summed, must equal
+  `materialMoney` exactly), then apply it to the `preSale` lines.
+- **The whole match table is in React state.** From any row `tr`, walk up its `__reactFiber$…`
+  `return` chain to the props holding `allNum`; each item's `smtComponentDetailResponse` carries
+  `jlcPriceList`, `lossNumber`, `leastNumber` and stock. The fee breakdown sits on the same tree as
+  `BomViewOrderFee`. Read it once and tabulate offline.
+- **Quantity model** (reproduced at 2 and 5 boards, line by line): per side = count on that side ×
+  boards + loss allowance (a part on both sides takes half the loss per side); below `leastNumber`
+  the side is billed at `leastNumber`. The page never totals extended-part money — compute it.
+- **A capture proves a dry run left nothing behind.** Count `saveSmtOrder`, `saveOrderOccupy` and
+  `customerPay` in the log: all must be 0. Then confirm on the account's private-library overview
+  (member centre → SMT → component → survey), which lists component orders by state. "Private
+  library: N" on the match page is *not* stock the account owns.
+- **Agent-tool quirks.** Some browser-agent tools block output that looks like `key=value;` (it
+  resembles a cookie) and results containing URLs with query strings — emit JSON and strip `?…`
+  from hrefs. In the fee-breakdown dialog the what-if quantity box recalculates only after **Tab**.
+
 ### 8a. A third-party assembler is often the better split
 
 The bare-board house and the assembler need not be the same company. A free bare board plus a small
